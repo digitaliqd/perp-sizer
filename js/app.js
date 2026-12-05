@@ -7,7 +7,7 @@ import { CONFIG } from './config.js';
 const $ = (id) => document.getElementById(id);
 const KEY = 'perpsizer.v1';
 const DEFAULTS = { venue: 'phoenix', symbol: '', follow: true, side: 'long', bal: 1000, risk: 1, entry: 140, stop: 135.8, tp: 148.4,
-  lev: 5, fee: 0.05, mmr: 0.5, buf: 2, maxlev: 125, fr: 0.001, hold: 24, fint: 8, feeRisk: true, p2: 144, s2: 140, rpcUrl: CONFIG.rpcUrl };
+  lev: 5, mode: 'isolated', fee: 0.05, mmr: 0.5, buf: 2, maxlev: 125, fr: 0.001, hold: 24, fint: 8, feeRisk: true, p2: 144, s2: 140, rpcUrl: CONFIG.rpcUrl };
 
 let S = load();
 let markets = [], market = null, stopWatch = null, pollTimer = null;
@@ -33,6 +33,7 @@ function engineInput(over = {}) {
   return {
     balance: num(S.bal), riskPct: num(S.risk), entry: num(S.entry), stop: num(S.stop), target: num(S.tp),
     long: S.side === 'long', leverage: num(S.lev) || 1, buffer: num(S.buf) || 2, feesInRisk: !!S.feeRisk,
+    marginMode: S.mode === 'cross' ? 'cross' : 'isolated',
     model: ph ? 'phoenix' : 'generic',
     fee: ph ? market.takerFee ?? 0.00035 : (num(S.fee) || 0) / 100,
     tiers: ph ? market.tiers : null, mFactor: ph ? market.mFactor ?? 0.5 : null,
@@ -49,6 +50,10 @@ function fill() {
   const ph = S.venue === 'phoenix';
   $('venuePhoenix').setAttribute('aria-pressed', ph); $('venueOther').setAttribute('aria-pressed', !ph);
   $('sideLong').setAttribute('aria-pressed', S.side === 'long'); $('sideShort').setAttribute('aria-pressed', S.side === 'short');
+  $('modeIso').setAttribute('aria-pressed', S.mode !== 'cross'); $('modeCross').setAttribute('aria-pressed', S.mode === 'cross');
+  $('modeNote').textContent = S.mode === 'cross'
+    ? 'Your whole balance backs the trade: liquidation is much further away, but without a stop the loss can reach the whole balance. Leverage only sets the margin reserved.'
+    : 'Only the margin on this trade is at risk of liquidation; the rest of your balance is untouched.';
   document.querySelectorAll('[data-risk]').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.risk) === Number(S.risk)));
   $('marketRow').hidden = !ph; $('ticket').hidden = !ph;
   for (const k of ['fee', 'mmr', 'maxlev', 'fint']) $(k).disabled = ph && !!market;
@@ -72,6 +77,7 @@ function warnings(r, i) {
   const w = [];
   if (r.wrongSide) w.push(['bad', `Your stop is on the wrong side of entry for a ${r.long ? 'long' : 'short'}. Flip the direction or move the stop.`]);
   if (r.oversized) w.push(['bad', `This size is bigger than Phoenix's largest leverage tier for ${market.base}. Lower the risk or widen the stop.`]);
+  if (r.marginMode === 'cross') w.push(['', `Cross margin: your whole ${usd(i.balance)} backs this trade. The stop limits the loss to ${usd(r.lossAtStop)}; without it, a move to liquidation would cost about ${usd(r.balanceAtRisk)}.`]);
   if (r.liqDist <= r.stopDist) w.push(['bad', `At ${r.leverage}× you would be liquidated before your stop (${pct(r.liqDist)} away vs ${pct(r.stopDist)}). Use ${r.safeLev}× or less.`]);
   else if (r.liqDist < r.buffer * r.stopDist) w.push(['bad', `Liquidation is only ${r.liqVsStop.toFixed(1)}× your stop distance, under your ${r.buffer}× buffer. A wick could reach it first; ${r.safeLev}× keeps the buffer.`]);
   if (r.margin > i.balance) w.push(['bad', `Margin ${usd(r.margin)} is more than your balance. Raise leverage (up to ${r.safeLev}× keeps the buffer) or cut the risk.`]);
@@ -79,7 +85,9 @@ function warnings(r, i) {
   if (!r.wrongSide && r.stopDist < 4 * i.fee) w.push(['bad', `The stop is so close that fees are a big share of the loss (${usd(r.fees)} of ${usd(r.lossAtStop)}).`]);
   if (i.riskPct > 2) w.push(['', `Risking ${i.riskPct}% a trade: ten losses in a row would cost about ${(100 * (1 - Math.pow(1 - i.riskPct / 100, 10))).toFixed(0)}% of the account.`]);
   if (r.rr != null && !r.targetWrong && r.rr < 1) w.push(['', `Reward at target is ${r.rr.toFixed(2)}R. You would need to win more than ${(100 / (1 + r.rr)).toFixed(0)}% of trades to come out ahead.`]);
-  if (!w.some((x) => x[0] === 'bad')) w.unshift(['good', `Liquidation sits ${r.liqVsStop.toFixed(1)}× beyond your stop, so your stop decides the loss, not the exchange.`]);
+  if (!w.some((x) => x[0] === 'bad')) w.unshift(['good', r.liq <= 0
+    ? 'Your balance covers this whole position, so it cannot be liquidated above $0. Your stop decides the loss.'
+    : `Liquidation sits ${r.liqVsStop.toFixed(1)}× beyond your stop, so your stop decides the loss, not the exchange.`]);
   return w;
 }
 
@@ -98,15 +106,15 @@ function render() {
   setText('oQty', qtyf(r.qty) + ' ' + baseName()); setText('oSide', r.long ? 'long' : 'short'); setText('oEntry', px(r.entry));
   setText('oRisk', usd(r.lossAtStop)); setText('oMargin', usd(r.margin));
   setText('oMarginL', `margin at ${r.leverage}× (${pct(r.marginShare, 1)} of balance)`);
-  setText('oDist', pct(r.stopDist)); setText('oLiq', px(r.liq));
-  setText('oLiqL', S.venue === 'phoenix' && market ? 'liquidation (Phoenix margin math)' : 'liquidation price');
-  setText('oLiqD', pct(r.liqDist)); setText('oLiqDL', `liquidation distance (${r.liqVsStop.toFixed(1)}× stop)`);
+  setText('oDist', pct(r.stopDist)); setText('oLiq', r.liq <= 0 ? 'none' : px(r.liq));
+  setText('oLiqL', (r.marginMode === 'cross' ? 'liquidation, cross (whole balance)' : 'liquidation, isolated') + (S.venue === 'phoenix' && market ? ' · Phoenix math' : ''));
+  setText('oLiqD', r.liq <= 0 ? '100%' : pct(r.liqDist)); setText('oLiqDL', r.liq <= 0 ? 'cannot be liquidated above $0' : `liquidation distance (${r.liqVsStop.toFixed(1)}× stop)`);
   $('kLiq').className = $('kLiqD').className = r.liqDist < r.buffer * r.stopDist ? 'hot' : '';
-  setText('oMaxL', r.safeLev >= 1 ? r.safeLev + '×' : 'none');
+  setText('oMaxL', r.safeLev >= 1 ? (r.marginMode === 'cross' ? 'any (cross)' : r.safeLev + '×') : 'none');
   setText('oFees', usd(r.fees)); setText('oAcct', r.accountLev.toFixed(2) + '×');
   if (r.reward != null && !r.targetWrong) { setText('oRR', usd(r.reward)); setText('oRRL', `reward at target (${r.rr.toFixed(2)}R)`); } else { setText('oRR', '—'); setText('oRRL', 'reward at target'); }
   setText('oBE', px(r.breakeven));
-  setText('oFund', r.payments ? (r.funding >= 0 ? '+' : '') + usd(r.funding) : '—');
+  setText('oFund', r.payments ? (Math.abs(r.funding) < 0.005 ? '$0.00' : (r.funding > 0 ? '+' : '') + usd(r.funding)) : '—');
   setText('oFundL', r.payments ? `funding over ${r.payments} payment${r.payments > 1 ? 's' : ''} (${r.funding >= 0 ? 'you receive' : 'you pay'})` : 'funding over hold');
   setText('stPos', usd(r.notional, 0) + ' · ' + r.leverage + '×'); setText('stLiq', 'liq ' + pct(r.liqDist, 1));
 
@@ -164,8 +172,16 @@ function drawScale(r) {
   r = lastTrade;
   if (!r) { scale.replaceChildren(); return; }
   const W = scale.clientWidth, H = scale.clientHeight; if (!W) return;
-  const pts = [['Liquidation', r.liq, 'liq'], ['Stop', r.stop, 'stop'], ['Entry', r.entry, 'entry'], ['Breakeven', r.breakeven, 'be']];
+  const pts = [['Stop', r.stop, 'stop'], ['Entry', r.entry, 'entry'], ['Breakeven', r.breakeven, 'be']];
   if (r.target && !r.targetWrong) pts.push(['Target', r.target, 'tp']);
+  // A far-away liquidation (common in cross margin) would squash everything else, so pin it
+  // to the edge of the scale and say it is off scale.
+  const others = pts.map((p) => p[1]), oLo = Math.min(...others), oHi = Math.max(...others);
+  const span = Math.max(oHi - oLo, r.entry * 0.02);
+  let liqShown = r.liq, liqName = 'Liquidation';
+  if (r.long && r.liq < oLo - 2 * span) { liqShown = oLo - 1.2 * span; liqName = 'Liquidation ←'; }
+  if (!r.long && r.liq > oHi + 2 * span) { liqShown = oHi + 1.2 * span; liqName = 'Liquidation →'; }
+  pts.unshift([liqName, liqShown, 'liq', r.liq]);
   const vals = pts.map((p) => p[1]); let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.08 || r.entry * 0.01; lo -= pad; hi += pad;
   const m = 14, x = (v) => m + (v - lo) / (hi - lo) * (W - 2 * m), y0 = H * 0.5;
@@ -177,11 +193,11 @@ function drawScale(r) {
   const band = (a, b, fill, op) => scale.append(el('rect', { x: Math.min(x(a), x(b)), y: y0 - 16, width: Math.abs(x(b) - x(a)), height: 32, fill, 'fill-opacity': op }));
   band(r.entry, r.stop, 'url(#hz)', 1);
   if (r.target && !r.targetWrong) band(r.entry, r.target, 'var(--ok)', 0.18);
-  band(r.liq, r.long ? lo : hi, 'var(--org)', 0.22);
+  band(liqShown, r.long ? lo : hi, 'var(--org)', 0.22);
   scale.append(el('line', { x1: m, x2: W - m, y1: y0 + 16, y2: y0 + 16, stroke: 'var(--ink)', 'stroke-width': 1.5 }));
   const step = W < 520 ? 4 : 10;
   for (let k = 0; k <= step * 5; k++) { const xx = m + k / (step * 5) * (W - 2 * m); scale.append(el('line', { x1: xx, x2: xx, y1: y0 + 16, y2: y0 + 16 + (k % 5 ? 5 : 10), stroke: 'var(--mute)' })); }
-  const sorted = pts.map((p) => ({ n: p[0], v: p[1], k: p[2], x: x(p[1]) })).sort((a, b) => a.x - b.x);
+  const sorted = pts.map((p) => ({ n: p[0], v: p[3] ?? p[1], k: p[2], x: x(p[1]) })).sort((a, b) => a.x - b.x);
   // Label rows: just above and below the scale first, then a second row further out.
   // Each label takes the first row where it doesn't overlap the label before it.
   const rows = [{ up: true, y: y0 - 58, tick: y0 - 30, end: -1e9 }, { up: false, y: y0 + 58, tick: y0 + 42, end: -1e9 },
@@ -204,7 +220,7 @@ function drawScale(r) {
     if (p.k === 'liq' || p.k === 'entry') scale.append(el('path', { d: `M${p.x - 7},${y0 - 24} L${p.x + 7},${y0 - 24} L${p.x},${y0 - 14} Z`, fill: col }));
     const tx = left + w / 2;
     scale.append(el('text', { x: tx, y: row.y, 'text-anchor': 'middle', fill: col }, p.n));
-    scale.append(el('text', { x: tx, y: row.y + 16, 'text-anchor': 'middle', fill: col, class: 'p' }, px(p.v)));
+    scale.append(el('text', { x: tx, y: row.y + 16, 'text-anchor': 'middle', fill: col, class: 'p' }, p.k === 'liq' && p.v <= 0 ? 'none' : px(p.v)));
   }
 }
 const ro = new ResizeObserver(() => drawScale()); ro.observe(scale);
@@ -301,7 +317,7 @@ function updateTicket(r) {
   $('tkPreview').disabled = true; $('tkSend').disabled = true;
   if (S.venue !== 'phoenix' || !market) return;
   if (!r) { neutral('Size a trade first'); return; }
-  kvItem(box, `${r.long ? 'Long' : 'Short'} ${market.base}`, 'market order, isolated margin');
+  kvItem(box, `${r.long ? 'Long' : 'Short'} ${market.base}`, r.marginMode === 'cross' ? 'market order, placed as isolated' : 'market order, isolated margin');
   kvItem(box, qtyf(r.qty) + ' ' + market.base, 'size');
   kvItem(box, usd(r.margin), `collateral moved in (${r.leverage}×)`);
   kvItem(box, px(r.stop), 'stop, attached');
@@ -367,6 +383,8 @@ $('levn').addEventListener('input', (e) => { S.lev = Math.max(1, Math.round(num(
 $('feeRisk').addEventListener('change', (e) => { S.feeRisk = e.target.checked; render(); });
 $('follow').addEventListener('change', (e) => { S.follow = e.target.checked; save(); if (S.follow && market) markPrice(market.symbol).then((p) => p && applyPrice(p, false)).catch(() => {}); });
 $('market').addEventListener('change', (e) => selectMarket(e.target.value, true));
+$('modeIso').addEventListener('click', () => { S.mode = 'isolated'; preview = null; fill(); render(); });
+$('modeCross').addEventListener('click', () => { S.mode = 'cross'; preview = null; fill(); render(); });
 $('sideLong').addEventListener('click', () => flipSide('long'));
 $('sideShort').addEventListener('click', () => flipSide('short'));
 function flipSide(side) {

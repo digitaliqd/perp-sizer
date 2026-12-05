@@ -104,3 +104,32 @@ test('Phoenix fee and factor units', () => {
   close(factorFraction(0.03), 0.03);    // already a fraction
   assert.equal(feeFraction(undefined), null);
 });
+
+test('cross margin: the whole balance backs the position (W + q(P - E) = m q P)', () => {
+  const W = 186.62, q = 3.44, E = 55.701, m = 0.01, fee = 0.0006;
+  const P = liquidationPrice({ model: 'generic', long: true, entry: E, userLev: 10, mRate: m, feeOnCollateral: fee, cross: true, balance: W, qty: q });
+  close((W - fee * E * q) + q * (P - E), m * q * P);
+  // the live Bitunix HYPE position (cross, 10x) showed an estimated liquidation of 1.465
+  assert.ok(Math.abs(P - 1.465) < 0.05, `cross liq ${P}`);
+  const S = liquidationPrice({ model: 'generic', long: false, entry: E, userLev: 10, mRate: m, feeOnCollateral: fee, cross: true, balance: W, qty: q });
+  close((W - fee * E * q) - q * (S - E), m * q * S);
+});
+
+test('cross margin: leverage changes the margin reserved, not the liquidation price', () => {
+  const i = { ...generic, marginMode: 'cross', mRate: 0.01, fee: 0.0006 };
+  const a = sizeTrade({ ...i, leverage: 5 }), b = sizeTrade({ ...i, leverage: 50 });
+  close(a.liq, b.liq);
+  assert.ok(a.margin > b.margin);
+  assert.equal(a.marginMode, 'cross');
+  assert.ok(a.liqDist > sizeTrade({ ...i, marginMode: 'isolated', leverage: 5 }).liqDist);
+});
+
+test('cross margin on Phoenix uses the tier maintenance factor', () => {
+  const tiers = [{ maxLeverage: 20, maxSize: 1000 }];
+  const P = liquidationPrice({ model: 'phoenix', long: true, entry: 140, userLev: 5, tierLev: 20, mFactor: 0.5, feeOnCollateral: 0.00035, cross: true, balance: 100, qty: 2 });
+  close((100 - 0.00035 * 140 * 2) + 2 * (P - 140), 0.5 * 2 * P / 20);
+  // a balance far larger than the position can't be liquidated: price floors at zero
+  assert.equal(liquidationPrice({ model: 'phoenix', long: true, entry: 140, userLev: 5, tierLev: 20, mFactor: 0.5, cross: true, balance: 1000, qty: 2 }), 0);
+  const r = sizeTrade({ ...generic, model: 'phoenix', tiers, mFactor: 0.5, fee: 0.00035, marginMode: 'cross' });
+  assert.ok(r.liq >= 0 && r.liq < r.stop);
+});

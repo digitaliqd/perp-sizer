@@ -72,6 +72,15 @@
         <div class="levrow"><input id="lev" type="range" min="1" max="20" step="1" aria-label="Leverage slider"><div class="unit"><input id="levn" type="number" min="1" step="1"><span>×</span></div></div>
       </div>
 
+      <div class="f">
+        <span class="lab">Margin mode</span>
+        <div class="seg" role="group" aria-label="Margin mode">
+          <button type="button" id="modeIso" aria-pressed="true">Isolated</button>
+          <button type="button" id="modeCross" aria-pressed="false">Cross</button>
+        </div>
+        <p class="note" id="modeNote"></p>
+      </div>
+
       <details class="adv" id="adv">
         <summary>Fees, margin and funding</summary>
         <div class="row2 gap">

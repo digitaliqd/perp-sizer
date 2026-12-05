@@ -7,6 +7,11 @@
 //  - "generic": any exchange with a flat maintenance-margin rate m (Binance, Bybit, OKX...).
 //    Long  P = E(1 - 1/Lu + m),  short  P = E(1 + 1/Lu - m)
 //
+// Margin modes:
+//  - "isolated": only the posted margin (notional / leverage) backs the position.
+//  - "cross": the whole balance backs it, so leverage only sets the margin reserved and the
+//    liquidation price depends on balance and size instead:  W + q(P - E) = maintenance at P.
+//
 // Prices are quote per base unit (USD). Sizes are base units. Rates are fractions (0.0005 = 0.05%).
 
 export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -24,15 +29,25 @@ export function tierFor(tiers, baseSize) {
   return sorted.find((t) => baseSize <= t.maxSize) || null; // null: larger than the biggest tier
 }
 
-/** Liquidation price for one isolated position. */
-export function liquidationPrice({ model, long, entry, userLev, tierLev, mFactor, mRate, feeOnCollateral = 0 }) {
-  if (model === 'phoenix') {
-    // C = notional/userLev - entry fee; per unit of size: c = E/userLev - fee*E
-    const c = entry / userLev - feeOnCollateral * entry;
-    const k = mFactor / tierLev; // maintenance as a share of notional at price P
-    return long ? (entry - c) / (1 - k) : (entry + c) / (1 + k);
+/**
+ * Liquidation price for one position.
+ * Isolated: collateral per unit c = E / userLev (minus the entry fee on Phoenix).
+ * Cross: c = (balance - entry fee) / qty, the whole balance per unit of size.
+ * Then solve  c + (P - E) = k P  (long)  or  c - (P - E) = k P  (short),
+ * where k is maintenance as a share of notional: f / L on Phoenix, the flat rate m elsewhere.
+ */
+export function liquidationPrice({ model, long, entry, userLev, tierLev, mFactor, mRate, feeOnCollateral = 0, cross = false, balance = 0, qty = 0 }) {
+  const k = model === 'phoenix' ? mFactor / tierLev : mRate;
+  let c;
+  if (cross) {
+    if (!(qty > 0)) return null;
+    c = (balance - feeOnCollateral * entry * qty) / qty;
+  } else {
+    c = entry / userLev - (model === 'phoenix' ? feeOnCollateral * entry : 0);
+    if (model !== 'phoenix') return long ? entry * (1 - 1 / userLev + mRate) : entry * (1 + 1 / userLev - mRate);
   }
-  return long ? entry * (1 - 1 / userLev + mRate) : entry * (1 + 1 / userLev - mRate);
+  const P = long ? (entry - c) / (1 - k) : (entry + c) / (1 + k);
+  return Math.max(0, P);
 }
 
 /**
@@ -56,9 +71,11 @@ export function sizeTrade(i) {
   const venueMax = i.model === 'phoenix' ? (tier ? tier.maxLeverage : 0) : (i.maxLeverage || 125);
   const lev = Math.max(1, Math.min(i.leverage || 1, venueMax || 1));
   const margin = notional / lev;
+  const cross = i.marginMode === 'cross';
   const liq = liquidationPrice({
     model: i.model, long, entry: E, userLev: lev, tierLev: tier ? tier.maxLeverage : lev,
-    mFactor: i.mFactor ?? 0.5, mRate: i.mRate ?? 0.005, feeOnCollateral: i.model === 'phoenix' ? f : 0,
+    mFactor: i.mFactor ?? 0.5, mRate: i.mRate ?? 0.005,
+    feeOnCollateral: cross || i.model === 'phoenix' ? f : 0, cross, balance: i.balance, qty,
   });
   const liqDist = long ? (E - liq) / E : (liq - E) / E;
   const fees = f * qty * (E + S);
@@ -66,8 +83,11 @@ export function sizeTrade(i) {
   const buffer = Math.max(1, i.buffer || 1);
 
   // Highest leverage whose liquidation still sits buffer x stop distance away.
+  // In cross mode leverage doesn't move liquidation, so the ceiling is the venue max
+  // as long as the balance keeps liquidation beyond the buffer.
   let safeLev = 0;
-  for (let L = Math.floor(venueMax || 1); L >= 1; L--) {
+  if (cross) safeLev = liqDistOk(liq, E, long, d, Math.max(1, i.buffer || 1)) ? Math.floor(venueMax || 1) : 0;
+  else for (let L = Math.floor(venueMax || 1); L >= 1; L--) {
     const lq = liquidationPrice({ model: i.model, long, entry: E, userLev: L, tierLev: tier ? tier.maxLeverage : L,
       mFactor: i.mFactor ?? 0.5, mRate: i.mRate ?? 0.005, feeOnCollateral: i.model === 'phoenix' ? f : 0 });
     const ld = long ? (E - lq) / E : (lq - E) / E;
@@ -86,12 +106,18 @@ export function sizeTrade(i) {
   const funding = notional * (i.fundingRate || 0) * payments * (long ? -1 : 1); // + = you receive
 
   return {
+    marginMode: cross ? 'cross' : 'isolated', balanceAtRisk: cross ? Math.min(i.balance, qty * Math.abs(E - liq) + fees) : margin,
     long, entry: E, stop: S, target: T || null, wrongSide, targetWrong, riskUsd, stopDist: d, qty, notional,
     leverage: lev, venueMax, tier, margin, liq, liqDist, liqVsStop: d > 0 ? liqDist / d : null,
     safeLev, fees, lossAtStop, breakeven, reward, rr, payments, funding,
     marginShare: margin / i.balance, accountLev: notional / i.balance,
     oversized: i.model === 'phoenix' && !tier, buffer,
   };
+}
+
+function liqDistOk(liq, E, long, d, buffer) {
+  const ld = long ? (E - liq) / E : (liq - E) / E;
+  return ld >= buffer * d;
 }
 
 /** The same trade at a list of leverages. */
