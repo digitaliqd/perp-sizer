@@ -1,0 +1,9 @@
+{
+  "name": "perp-sizer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Position sizing and liquidation-risk tool for perpetual futures on Solana (Phoenix).",
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "license": "MIT"
+}

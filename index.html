@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perp Sizer</title>
+<meta name="description" content="Size every perpetual futures trade from your risk, not your leverage. Live Phoenix markets on Solana, exact liquidation from real margin tiers, one-click orders with stop and target.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0c0d'/%3E%3Cpath d='M6 22h20' stroke='%23e9eaec' stroke-width='2'/%3E%3Cpath d='M16 6l5 8H11z' fill='%23ff4f00'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M6 22h20"/><path d="M16 6l5 8H11z"/></svg>Perp Sizer</a>
+  <div class="barR">
+    <span class="net" id="netState">Phoenix · connecting</span>
+    <button class="btn dark" id="walletBtn" type="button">Connect wallet</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>Size every perp trade from your risk, not your leverage.</h1>
+    <p class="sub">Pick how much of your account you can lose, set a stop, and get the position size, the margin, and the exact liquidation price from Phoenix's real margin tiers. Then place it with the stop and target already attached.</p>
+  </section>
+
+  <div class="stick" id="stick" aria-hidden="true"><span id="stPos">—</span><span class="lq" id="stLiq">—</span></div>
+
+  <div class="main">
+    <form class="card inputs" id="form" autocomplete="off">
+      <div class="f">
+        <span class="lab">Exchange</span>
+        <div class="seg" role="group" aria-label="Exchange">
+          <button type="button" id="venuePhoenix" aria-pressed="true">Phoenix (live)</button>
+          <button type="button" id="venueOther" aria-pressed="false">Other exchange</button>
+        </div>
+      </div>
+
+      <div class="f" id="marketRow">
+        <label for="market">Market</label>
+        <div class="mrow"><select id="market"><option>Loading markets…</option></select><label class="check sm"><input id="follow" type="checkbox" checked> Follow live price</label></div>
+        <p class="note" id="marketNote"></p>
+      </div>
+
+      <div class="f">
+        <span class="lab">Direction</span>
+        <div class="seg" role="group" aria-label="Direction">
+          <button type="button" id="sideLong" aria-pressed="true">Long</button>
+          <button type="button" id="sideShort" aria-pressed="false">Short</button>
+        </div>
+      </div>
+
+      <div class="row2">
+        <div class="f"><label for="bal">Balance</label><div class="unit"><input id="bal" type="number" inputmode="decimal" min="0" step="any"><span>USDC</span></div></div>
+        <div class="f"><label for="risk">Risk per trade</label><div class="unit"><input id="risk" type="number" inputmode="decimal" min="0" step="0.05"><span>%</span></div></div>
+      </div>
+      <div class="chips" role="group" aria-label="Risk presets">
+        <button type="button" class="chip" data-risk="0.25">0.25%</button>
+        <button type="button" class="chip" data-risk="0.5">0.5%</button>
+        <button type="button" class="chip" data-risk="1">1%</button>
+        <button type="button" class="chip" data-risk="2">2%</button>
+        <button type="button" class="chip" id="useWallet" hidden>Use wallet USDC</button>
+      </div>
+      <div class="row2">
+        <div class="f"><label for="entry">Entry price</label><input id="entry" type="number" inputmode="decimal" min="0" step="any"></div>
+        <div class="f"><label for="stop">Stop price</label><input id="stop" type="number" inputmode="decimal" min="0" step="any"></div>
+      </div>
+      <div class="f"><label for="tp">Take-profit <span class="opt">(optional)</span></label><input id="tp" type="number" inputmode="decimal" min="0" step="any"></div>
+      <div class="f">
+        <label for="levn">Leverage <span class="opt" id="levCap"></span></label>
+        <div class="levrow"><input id="lev" type="range" min="1" max="20" step="1" aria-label="Leverage slider"><div class="unit"><input id="levn" type="number" min="1" step="1"><span>×</span></div></div>
+      </div>
+
+      <details class="adv" id="adv">
+        <summary>Fees, margin and funding</summary>
+        <div class="row2 gap">
+          <div class="f"><label for="fee">Taker fee</label><div class="unit"><input id="fee" type="number" step="0.001" min="0"><span>%</span></div></div>
+          <div class="f"><label for="mmr">Maintenance</label><div class="unit"><input id="mmr" type="number" step="0.05" min="0"><span>%</span></div></div>
+        </div>
+        <div class="row2">
+          <div class="f"><label for="buf">Liquidation buffer</label><div class="unit"><input id="buf" type="number" step="0.1" min="1"><span>× stop</span></div></div>
+          <div class="f"><label for="maxlev">Exchange max</label><div class="unit"><input id="maxlev" type="number" step="1" min="1"><span>×</span></div></div>
+        </div>
+        <div class="row2">
+          <div class="f"><label for="fr">Funding per payment</label><div class="unit"><input id="fr" type="number" step="0.0001"><span>%</span></div></div>
+          <div class="f"><label for="hold">Hold time</label><div class="unit"><input id="hold" type="number" step="1" min="0"><span>h</span></div></div>
+        </div>
+        <div class="f"><label for="fint">Funding every</label><div class="unit"><input id="fint" type="number" step="1" min="1"><span>h</span></div></div>
+        <label class="check"><input id="feeRisk" type="checkbox"> Count entry and exit fees inside my risk</label>
+        <p class="note" id="advNote"></p>
+      </details>
+    </form>
+
+    <div class="out">
+      <section class="card" aria-live="polite">
+        <div id="resultEmpty" class="empty" hidden>Enter an entry and a stop price to size the trade.</div>
+        <div id="result">
+          <div class="hero">
+            <div>
+              <div class="lab">Position size</div>
+              <div class="big" id="oNotional">—</div>
+              <div class="bigsub"><span class="num" id="oQty">—</span> · <span id="oSide">—</span> at <span class="num" id="oEntry">—</span></div>
+            </div>
+            <div class="kv two">
+              <div><b id="oRisk">—</b><span>lost if stopped</span></div>
+              <div><b id="oMargin">—</b><span id="oMarginL">margin</span></div>
+            </div>
+          </div>
+          <div class="fig" id="fig"><svg id="scale" role="img" aria-label="Price scale with liquidation, stop, entry, breakeven and target"></svg></div>
+          <div class="kv">
+            <div><b id="oDist">—</b><span>stop distance</span></div>
+            <div id="kLiq"><b id="oLiq">—</b><span id="oLiqL">liquidation price</span></div>
+            <div id="kLiqD"><b id="oLiqD">—</b><span id="oLiqDL">liquidation distance</span></div>
+            <div><b id="oMaxL">—</b><span>max leverage for your buffer</span></div>
+            <div><b id="oFees">—</b><span>fees in and out at stop</span></div>
+            <div><b id="oAcct">—</b><span>position vs balance</span></div>
+            <div><b id="oRR">—</b><span id="oRRL">reward at target</span></div>
+            <div><b id="oBE">—</b><span>breakeven after fees</span></div>
+            <div><b id="oFund">—</b><span id="oFundL">funding over hold</span></div>
+          </div>
+        </div>
+      </section>
+      <ul class="warn" id="warn"></ul>
+    </div>
+  </div>
+
+  <section class="card ticket" id="ticket">
+    <div class="tickHead">
+      <div>
+        <h2>Place it on Phoenix</h2>
+        <p class="sub">An isolated-margin market order for exactly this size, with your stop and target attached. Your wallet shows the transaction before anything is signed.</p>
+      </div>
+      <span class="pill" id="tkState">Connect a wallet</span>
+    </div>
+    <div class="kv" id="tkKv"></div>
+    <div class="tkActs">
+      <button class="btn" id="tkPreview" type="button" disabled>Check with Phoenix</button>
+      <button class="btn dark" id="tkSend" type="button" disabled>Sign and place order</button>
+    </div>
+    <p class="note" id="tkNote">Phoenix is not available to people in the United States, the United Kingdom or Canada. Check phoenix.trade's terms for your country before trading.</p>
+  </section>
+
+  <div class="band2">
+    <section class="card">
+      <h2>Same trade, every leverage</h2>
+      <p class="sub tight">Size and risk stay the same; only the margin you lock up and the liquidation point move. Tap a row to use it.</p>
+      <div class="scroll"><table><thead><tr><th>Leverage</th><th>Margin</th><th>Liquidation</th><th>Distance</th><th>Status</th></tr></thead><tbody id="levTable"></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2>Grow size as the account grows</h2>
+      <p class="sub tight">Fixed-fraction sizing: the same risk % of whatever the balance is, with the same stop distance.</p>
+      <div class="scroll"><table><thead><tr><th>Balance</th><th>Change</th><th>Risk</th><th>Position</th><th>Margin</th></tr></thead><tbody id="ladder"></tbody></table></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Add to a winner without adding risk</h2>
+    <p class="sub tight">Price moved your way. Move the stop for the whole position, then see how much you can add so the loss at the new stop is still no more than your original risk.</p>
+    <div class="row2 pyr">
+      <div class="f"><label for="p2">Add at price</label><input id="p2" type="number" inputmode="decimal" step="any"></div>
+      <div class="f"><label for="s2">New stop for the whole position</label><input id="s2" type="number" inputmode="decimal" step="any"></div>
+    </div>
+    <div class="kv" id="pyrOut"></div>
+    <ul class="warn" id="pyrWarn"></ul>
+  </section>
+
+  <section class="learn">
+    <h2>New to perps? The four things that decide your loss</h2>
+    <div class="cards4">
+      <article><h3>Your stop decides the loss</h3><p>Loss = position size × distance to the stop. Set the stop where your idea is proven wrong, then let the size follow from the risk you chose.</p></article>
+      <article><h3>Leverage only moves money and liquidation</h3><p>The same position at 5× or 20× loses the same at the stop. Higher leverage just posts less margin and brings liquidation closer, often closer than your stop.</p></article>
+      <article><h3>Fees and funding follow the position</h3><p>They are charged on the full position, not your margin. A tight stop on a big position can lose more to fees than you expect.</p></article>
+      <article><h3>Risk a small, fixed share</h3><p>At 1% a trade, ten losses in a row cost about 10%. At 10% a trade they cost about 65%. Small, steady risk is what lets an account survive to grow.</p></article>
+    </div>
+  </section>
+
+  <section class="card tip" id="tip" hidden>
+    <div>
+      <h2>Perp Sizer is free</h2>
+      <p class="sub tight">If it saved you from a bad trade, a tip in USDC or SOL keeps it running. Scan with any Solana wallet, or copy the address.</p>
+      <div class="chips"><button type="button" class="chip" data-tip="2">2 USDC</button><button type="button" class="chip" data-tip="5" aria-pressed="true">5 USDC</button><button type="button" class="chip" data-tip="20">20 USDC</button></div>
+      <div class="tkActs"><a class="btn dark" id="tipLink" href="#">Open in wallet</a><button class="btn" id="tipCopy" type="button">Copy address</button></div>
+      <p class="note mono" id="tipAddr"></p>
+    </div>
+    <div class="qr" id="tipQr" role="img" aria-label="Solana Pay QR code for a tip"></div>
+  </section>
+
+  <details class="card notes">
+    <summary>How the numbers are worked out</summary>
+    <ul>
+      <li>Risk in dollars = balance × risk %. Quantity = risk ÷ (|entry − stop| + fee × (entry + stop)) with fees counted, or risk ÷ |entry − stop| without.</li>
+      <li>Margin = position ÷ leverage. Leverage never changes the position, the dollar risk, the fees or the funding.</li>
+      <li>Phoenix: each market has leverage tiers by position size, and maintenance margin is a market factor × initial margin. For one isolated position with collateral C, liquidation is where C + q(P − E) = f·|q|·P ÷ L, which this page solves for P. Phoenix's own estimate is shown when you check the order.</li>
+      <li>Other exchanges: long ≈ entry × (1 − 1/leverage + maintenance), short ≈ entry × (1 + 1/leverage − maintenance). Real exchanges use tiered maintenance rates and mark price, so keep a buffer.</li>
+      <li>Max leverage for your buffer is the highest leverage whose liquidation sits at least buffer × stop distance from entry.</li>
+      <li>This is a sizing tool, not trading advice. Perpetual futures can lose more than you expect; trade only what you can afford to lose.</li>
+    </ul>
+  </details>
+</main>
+
+<footer class="foot wrap">
+  <span>Market data: Phoenix public API. Built on Solana.</span>
+  <a id="repoLink" href="https://github.com/digitaliqd/perp-sizer">Source on GitHub</a>
+</footer>
+
+<div class="modal" id="walletModal" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="wmTitle">
+    <h2 id="wmTitle">Connect a Solana wallet</h2>
+    <div id="wmList" class="wmList"></div>
+    <p class="note" id="wmNote">Perp Sizer only reads your address and USDC balance. It never moves funds unless you sign an order in your wallet.</p>
+    <div class="f"><label for="rpcUrl">Solana RPC</label><input id="rpcUrl" type="text" spellcheck="false"></div>
+    <button class="btn" id="wmClose" type="button">Close</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
