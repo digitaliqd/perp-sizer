@@ -73,6 +73,11 @@ tests/            node:test suite for the risk engine
 
 Perp Sizer is a calculator. It does not recommend trades. Perpetual futures are risky and you can lose your whole margin. Only trade what you can afford to lose.
 
+## Credits
+
+Built by [DIGITALIQD](https://github.com/digitaliqd), with AI pair-programming help from Claude (Anthropic).
+Market data from Phoenix's public API and [CoinGecko](https://www.coingecko.com).
+
 ## License
 
 MIT
