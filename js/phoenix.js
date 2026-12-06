@@ -43,6 +43,9 @@ export function normaliseMarket(m) {
     fundingHours: n(m.fundingIntervalSeconds) ? n(m.fundingIntervalSeconds) / 3600 : 1,
     isolatedOnly: !!m.isolatedOnly,
     kind: m.commodityMetadata ? 'commodity' : (m.metadata && (m.metadata.assetClass || m.metadata.category)) || null,
+    assetClass: (m.metadata && m.metadata.assetClass) || null, // 'crypto' | 'equities' | 'commodities' | null (forex)
+    name: (m.metadata && m.metadata.name) || null,
+    logo: (m.metadata && typeof m.metadata.logoUri === 'string' && m.metadata.logoUri.startsWith('https://')) ? m.metadata.logoUri : null,
     lotsPerUnit,
     raw: m,
   };

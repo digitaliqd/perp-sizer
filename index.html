@@ -25,6 +25,22 @@
     <p class="sub">Pick how much of your account you can lose, set a stop, and get the position size, the margin, and the exact liquidation price from Phoenix's real margin tiers. Then place it with the stop and target already attached.</p>
   </section>
 
+  <section class="card pulse" id="pulse" aria-labelledby="pulseH">
+    <div class="pulseHead">
+      <div>
+        <h2 id="pulseH">Market pulse <span class="live" id="pulseState">connecting</span></h2>
+        <p class="opt" id="pulseHint">Highest 24h volume on Phoenix.</p>
+      </div>
+      <div class="seg sm" role="tablist" aria-label="Rank markets by">
+        <button type="button" role="tab" data-view="volume" aria-selected="true">Most traded</button>
+        <button type="button" role="tab" data-view="movers" aria-selected="false">Biggest moves</button>
+        <button type="button" role="tab" data-view="funding" aria-selected="false">Crowded</button>
+      </div>
+    </div>
+    <div class="pulseList" id="pulseList" role="list"><p class="opt">Loading live Phoenix markets…</p></div>
+    <p class="opt fine">Live from Phoenix's public feed, crypto markets only. Tap a market to size a trade on it. A list of what is moving is not a reason to trade it: data, not advice.</p>
+  </section>
+
   <div class="stick" id="stick" aria-hidden="true"><span id="stPos">—</span><span class="lq" id="stLiq">—</span></div>
 
   <div class="main">

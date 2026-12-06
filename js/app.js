@@ -2,6 +2,7 @@ import { sizeTrade, leverageTable, growthLadder, pyramid } from './risk.js';
 import { listMarkets, markPrice, traderState, watchMarket, isNoTraderError, hasTraderAccount } from './phoenix.js';
 import { providers, connect, disconnect, usdcBalance, short } from './wallet.js';
 import { previewOrder, signAndSend } from './order.js';
+import { watchPulse, rank, VIEWS, fundingSide } from './pulse.js';
 import { CONFIG } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -413,5 +414,62 @@ $('form').addEventListener('submit', (e) => e.preventDefault());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('walletModal').hidden = true; });
 $('repoLink').href = CONFIG.repoUrl;
 
+// ---------- market pulse ----------
+const pulse = { stats: new Map(), view: 'volume', stop: null, timer: null, started: false };
+const compact = (v) => (v == null || !isFinite(v) ? '—' : '$' + Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: v >= 1e6 ? 1 : 0 }).format(v));
+const pxAny = (v) => (v == null ? '—' : v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: 0 })
+  : v >= 1 ? v.toLocaleString('en-US', { maximumFractionDigits: 3 }) : Number(v.toPrecision(4)).toString());
+const signed = (v, d = 2) => (v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%');
+
+async function startPulse() {
+  if (pulse.started) return; pulse.started = true;
+  let list = markets;
+  try { if (!list.length) list = await listMarkets(); } catch { $('pulseState').textContent = 'unavailable'; $('pulseList').innerHTML = '<p class="opt">Phoenix\'s live feed could not be reached. Sizing still works.</p>'; pulse.started = false; return; }
+  const crypto = list.filter((m) => m.assetClass === 'crypto');
+  const meta = Object.fromEntries(list.map((m) => [m.symbol, m]));
+  pulse.meta = meta;
+  pulse.stop = watchPulse(crypto, (st) => { pulse.stats.set(st.symbol, st); schedulePulse(); }, (state) => {
+    const el = $('pulseState'); el.textContent = state === 'live' ? 'live' : state; el.classList.toggle('on', state === 'live');
+  });
+}
+function schedulePulse() { if (!pulse.timer) pulse.timer = setTimeout(() => { pulse.timer = null; drawPulse(); }, 1200); }
+function drawPulse() {
+  const box = $('pulseList'); const rows = rank(pulse.stats.values(), pulse.view, 6);
+  $('pulseHint').textContent = VIEWS[pulse.view].hint;
+  if (!rows.length) { box.innerHTML = '<p class="opt">Waiting for live data…</p>'; return; }
+  box.replaceChildren(...rows.map((st) => {
+    const m = pulse.meta[st.symbol] || {};
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pRow'; b.setAttribute('role', 'listitem');
+    if (S.venue === 'phoenix' && S.symbol === st.symbol) b.setAttribute('aria-current', 'true');
+    const fund = st.apr == null ? '' : `${signed(st.apr, st.apr && Math.abs(st.apr) >= 100 ? 0 : 1)}/yr ${fundingSide(st)}`;
+    const icon = m.logo ? Object.assign(document.createElement('img'), { src: m.logo, alt: '', loading: 'lazy', width: 28, height: 28 }) : Object.assign(document.createElement('span'), { className: 'ph' });
+    const sym = document.createElement('span'); sym.className = 'pSym'; sym.textContent = m.base || st.symbol;
+    if (m.name) { const sm = document.createElement('small'); sm.textContent = m.name; sym.append(sm); }
+    const chg = document.createElement('span'); chg.className = 'pChg ' + (st.chg > 0 ? 'up' : st.chg < 0 ? 'dn' : '');
+    chg.textContent = `${pxAny(st.mark)}  ${signed(st.chg)}`;
+    const metaRow = document.createElement('span'); metaRow.className = 'pMeta';
+    const l = document.createElement('span'); l.textContent = `Vol ${compact(st.vol)} · OI ${compact(st.oiUsd)}`;
+    const r = document.createElement('span'); r.textContent = fund;
+    metaRow.append(l, r);
+    b.append(icon, sym, chg, metaRow);
+    b.title = `Size a trade on ${m.base || st.symbol}`;
+    b.addEventListener('click', () => sizeFromPulse(st.symbol));
+    return b;
+  }));
+}
+async function sizeFromPulse(symbol) {
+  const wasOther = S.venue !== 'phoenix';
+  S.venue = 'phoenix'; S.follow = true;
+  if (!markets.length || wasOther) await loadMarkets();
+  if (markets.some((m) => m.symbol === symbol)) { $('market').value = symbol; await selectMarket(symbol, true); }
+  drawPulse();
+  const f = $('form'); if (f && window.matchMedia('(max-width: 900px)').matches) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+document.querySelectorAll('#pulse [data-view]').forEach((b) => b.addEventListener('click', () => {
+  pulse.view = b.dataset.view;
+  document.querySelectorAll('#pulse [data-view]').forEach((x) => x.setAttribute('aria-selected', x === b));
+  drawPulse();
+}));
+
 fill(); render(); setupTips();
-if (S.venue === 'phoenix') loadMarkets(); else net('Manual mode', false);
+if (S.venue === 'phoenix') loadMarkets().then(startPulse); else { net('Manual mode', false); startPulse(); }
