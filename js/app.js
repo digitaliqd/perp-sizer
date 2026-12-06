@@ -433,28 +433,42 @@ async function startPulse() {
   });
 }
 function schedulePulse() { if (!pulse.timer) pulse.timer = setTimeout(() => { pulse.timer = null; drawPulse(); }, 1200); }
+// Rows are kept per symbol and updated in place, so a live update never swaps out the row
+// under the pointer (that would swallow a tap).
+const pulseRows = new Map();
+function pulseRow(symbol) {
+  let r = pulseRows.get(symbol);
+  if (r) return r;
+  const m = pulse.meta[symbol] || {};
+  const el = (cls) => Object.assign(document.createElement('span'), { className: cls });
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'pRow'; b.setAttribute('role', 'listitem');
+  b.dataset.symbol = symbol; b.title = `Size a trade on ${m.base || symbol}`;
+  const icon = m.logo ? Object.assign(document.createElement('img'), { src: m.logo, alt: '', loading: 'lazy', width: 28, height: 28 }) : el('ph');
+  const sym = el('pSym'); sym.textContent = m.base || symbol;
+  if (m.name) { const sm = document.createElement('small'); sm.textContent = m.name; sym.append(sm); }
+  r = { b, chg: el('pChg'), price: el('pPx'), vol: el('pVol'), foot: el('pMeta') };
+  b.append(icon, sym, r.chg, r.price, r.vol, r.foot);
+  pulseRows.set(symbol, r);
+  return r;
+}
 function drawPulse() {
   const box = $('pulseList'); const rows = rank(pulse.stats.values(), pulse.view, 6);
   $('pulseHint').textContent = VIEWS[pulse.view].hint;
   if (!rows.length) { box.innerHTML = '<p class="opt">Waiting for live data…</p>'; return; }
-  box.replaceChildren(...rows.map((st) => {
-    const m = pulse.meta[st.symbol] || {};
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'pRow'; b.setAttribute('role', 'listitem');
-    if (S.venue === 'phoenix' && S.symbol === st.symbol) b.setAttribute('aria-current', 'true');
+  const want = rows.map((st) => {
+    const r = pulseRow(st.symbol);
     const fund = st.apr == null || st.funding === 0 ? '' : `${fundingSide(st)} ${Math.abs(st.apr).toFixed(Math.abs(st.apr) >= 100 ? 0 : 1)}%/yr`;
-    const icon = m.logo ? Object.assign(document.createElement('img'), { src: m.logo, alt: '', loading: 'lazy', width: 28, height: 28 }) : Object.assign(document.createElement('span'), { className: 'ph' });
-    const sym = document.createElement('span'); sym.className = 'pSym'; sym.textContent = m.base || st.symbol;
-    if (m.name) { const sm = document.createElement('small'); sm.textContent = m.name; sym.append(sm); }
-    const el = (cls, text) => Object.assign(document.createElement('span'), { className: cls, textContent: text });
-    const chg = el('pChg ' + (st.chg > 0 ? 'up' : st.chg < 0 ? 'dn' : ''), signed(st.chg));
-    const price = el('pPx', pxAny(st.mark));
-    const vol = el('pVol', 'Vol ' + compact(st.vol));
-    const foot = el('pMeta', `OI ${compact(st.oiUsd)}` + (fund ? ` · ${fund}` : ''));
-    b.append(icon, sym, chg, price, vol, foot);
-    b.title = `Size a trade on ${m.base || st.symbol}`;
-    b.addEventListener('click', () => sizeFromPulse(st.symbol));
-    return b;
-  }));
+    r.chg.className = 'pChg ' + (st.chg > 0 ? 'up' : st.chg < 0 ? 'dn' : ''); r.chg.textContent = signed(st.chg);
+    r.price.textContent = pxAny(st.mark);
+    r.vol.textContent = 'Vol ' + compact(st.vol);
+    r.foot.textContent = `OI ${compact(st.oiUsd)}` + (fund ? ` · ${fund}` : '');
+    r.b.toggleAttribute('aria-current', S.venue === 'phoenix' && S.symbol === st.symbol);
+    if (r.b.hasAttribute('aria-current')) r.b.setAttribute('aria-current', 'true');
+    return r.b;
+  });
+  // only touch the list when the set or order of rows changed
+  const cur = [...box.children];
+  if (cur.length !== want.length || cur.some((n, i) => n !== want[i])) box.replaceChildren(...want);
 }
 async function sizeFromPulse(symbol) {
   const wasOther = S.venue !== 'phoenix';
@@ -464,6 +478,7 @@ async function sizeFromPulse(symbol) {
   drawPulse();
   const f = $('form'); if (f && window.matchMedia('(max-width: 900px)').matches) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+$('pulseList').addEventListener('click', (e) => { const b = e.target.closest('.pRow'); if (b) sizeFromPulse(b.dataset.symbol); });
 document.querySelectorAll('#pulse [data-view]').forEach((b) => b.addEventListener('click', () => {
   pulse.view = b.dataset.view;
   document.querySelectorAll('#pulse [data-view]').forEach((x) => x.setAttribute('aria-selected', x === b));
