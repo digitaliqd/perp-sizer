@@ -462,11 +462,20 @@ function setRows(want) {
   const box = $('pulseList'); const cur = [...box.children];
   if (cur.length !== want.length || cur.some((n, i) => n !== want[i])) box.replaceChildren(...want);
 }
+// As many cards as fill whole rows of the grid (a phone's swipe strip shows 8).
+function pulseCols() {
+  const cs = getComputedStyle($('pulseList'));
+  return cs.display !== 'grid' ? 0 : cs.gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+}
+// Phoenix tabs: two full rows. Trending: three rows on narrow grids, two on wide ones (CoinGecko lists 15).
+function pulseLimit(trending) { const c = pulseCols(); return !c ? 8 : c * (trending && c <= 3 ? 3 : 2); }
+let pulseResize = null;
+window.addEventListener('resize', () => { clearTimeout(pulseResize); pulseResize = setTimeout(drawPulse, 150); });
 function drawPulse() {
   $('pulseHint').textContent = VIEWS[pulse.view].hint;
   $('cgCredit').hidden = pulse.view !== 'trending';
   if (pulse.view === 'trending') return drawTrending();
-  const box = $('pulseList'); const rows = rank(pulse.stats.values(), pulse.view, 6);
+  const box = $('pulseList'); const rows = rank(pulse.stats.values(), pulse.view, pulseLimit(false));
   if (!rows.length) { box.innerHTML = '<p class="opt">Waiting for live data…</p>'; return; }
   const want = rows.map((st) => {
     const r = pulseRow(st.symbol);
@@ -497,7 +506,7 @@ async function loadTrending(force) {
 function drawTrending() {
   const box = $('pulseList');
   if (!trend.rows) { box.innerHTML = '<p class="opt">' + (trend.err ? 'Could not load trending coins: ' + trend.err.replace(/[<>&]/g, '') + '.' : 'Loading trending coins from CoinGecko…') + '</p>'; return; }
-  const want = trend.rows.slice(0, 9).map((t) => {
+  const want = trend.rows.slice(0, pulseLimit(true)).map((t) => {
     const r = cardRow(t.key, { logo: t.logo, base: t.symbol, name: t.name, title: t.phoenix ? `Size a trade on ${t.symbol} (Phoenix)` : `Size ${t.symbol} with CoinGecko's price` });
     r.b.dataset.trend = t.id;
     r.chg.className = 'pChg ' + (t.chg > 0 ? 'up' : t.chg < 0 ? 'dn' : ''); r.chg.textContent = signed(t.chg);

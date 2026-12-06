@@ -2,6 +2,10 @@
 
 **Size every perp trade from your risk, not your leverage.**
 
+**Live:** [perp-sizer.onrender.com](https://perp-sizer.onrender.com)
+
+![Perp Sizer: a price ruler with liquidation, stop, entry and target](og.png)
+
 New traders blow up on perpetual futures for the same few reasons: they size by leverage instead of by risk, they don't know where liquidation is, and they put the liquidation price closer than their own stop. Perp Sizer fixes that in one screen, on live Solana markets.
 
 1. Choose how much of your account you can lose on this trade (for example 1%).
@@ -13,7 +17,10 @@ Free, open source, no account, no backend. Everything runs in the browser.
 
 ## What it does
 
+- **Market pulse.** A live panel of what is moving, from Phoenix's WebSocket feed: most-traded markets, biggest 24h moves (markets with $100K+ volume), and the most crowded funding (who pays, and how much a year). Tap a card to load that market into the sizer at the live price.
+- **Trending (Data by [CoinGecko](https://www.coingecko.com)).** The most-searched coins on CoinGecko in the last 24h, from its keyless public API. Coins listed on Phoenix are matched by CoinGecko id and size with live Phoenix data; others load into "Other exchange" mode at CoinGecko's price.
 - **Live Phoenix markets.** Every Phoenix perp market, with mark price, taker fee, maintenance factor, leverage tiers and funding interval read live from Phoenix's public API.
+- **Isolated or cross margin.** Cross mode backs the position with the whole balance, as cross-margin venues do.
 - **Exact liquidation.** Phoenix sets max leverage by position size (tiers) and maintenance margin as a factor of initial margin. For one isolated position with collateral `C`, liquidation is where `C + q(P − E) = f·|q|·P / L`; Perp Sizer solves it for `P`, and shows Phoenix's own estimate when you check the order.
 - **Sizing from risk.** Quantity = risk ÷ (stop distance + fees in and out), so a stopped-out trade loses exactly the amount you chose.
 - **Max safe leverage.** The highest leverage whose liquidation stays at least *buffer ×* your stop distance away (2× by default).
@@ -36,7 +43,7 @@ It is a static site with no build step.
 
 ```bash
 python3 -m http.server 8000      # then open http://localhost:8000
-npm test                         # risk-engine tests (Node 20+)
+npm test                         # unit tests (Node 20+)
 ```
 
 Deploy on any static host. `render.yaml` sets it up as a free Render static site.
@@ -58,14 +65,18 @@ js/risk.js        risk engine (pure functions, tested)
 js/phoenix.js     Phoenix public API: markets, mark price, trader state, order builder, live WebSocket
 js/wallet.js      wallet connection and USDC balance
 js/order.js       order request, sign and send
+js/pulse.js       Market pulse: live Phoenix stats over one WebSocket, ranked three ways
+js/trending.js    CoinGecko trending coins, matched to Phoenix markets
 js/app.js         UI
-tests/            node:test suite for the risk engine
+tests/            node:test suite: risk engine, orders, pulse, trending (24 tests)
+og.png            social preview image
 ```
 
 ## Status and limits
 
 - Built for the Solana Foundation Perps & Prediction Markets hackathon (December 2026).
-- Order placement uses Phoenix's public order builder (`/v1/ix/place-isolated-market-order-enhanced`). The wallet must already have a Phoenix trader account.
+- Order placement uses Phoenix's public order builder (`/v1/ix/place-isolated-market-order-enhanced`). The wallet must already have a Phoenix trader account; without one, the page says so. Tested live up to Phoenix's account check; a full signed order needs a funded Phoenix account.
+- No API keys anywhere: Phoenix and CoinGecko are read from their public endpoints in the visitor's browser.
 - **Phoenix is not available to people in the United States, the United Kingdom or Canada.** Check Phoenix's terms for your country before trading.
 - Liquidation prices are estimates: they move with funding, fees and mark price. Keep a buffer.
 
