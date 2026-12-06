@@ -135,17 +135,20 @@ td.st-ok{color:var(--ok);font-family:Geist,sans-serif}
 .seg.sm{grid-template-columns:repeat(3,auto)}
 .seg.sm button{min-height:38px;padding:0 14px;font-size:14px}
 .seg button[aria-selected=true]{background:var(--ink);color:var(--bg)}
-.pulseList{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
-.pRow{display:grid;grid-template-columns:28px 1fr auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;width:100%}
+.pulseList{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.pRow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:10px;row-gap:1px;align-items:center;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;width:100%}
 .pRow:hover{border-color:var(--ink)}
 .pRow:focus-visible{outline:2px solid var(--org);outline-offset:2px}
 .pRow[aria-current=true]{border-color:var(--org)}
 .pRow img,.pRow .ph{grid-row:1/3;width:28px;height:28px;border-radius:50%;background:var(--line)}
-.pSym{font-weight:600}
+.pSym{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pSym small{font-weight:400;color:var(--mute);margin-left:6px}
-.pChg{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;text-align:right}
+.pChg,.pPx,.pVol,.pMeta{font-family:"Geist Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pChg{text-align:right;font-weight:500}
 .pChg.up{color:var(--ok)}.pChg.dn{color:var(--org)}
-.pMeta{grid-column:2/4;font-size:12.5px;color:var(--mute);display:flex;justify-content:space-between;gap:8px;font-family:"Geist Mono",ui-monospace,monospace}
+.pPx{font-size:14px}
+.pVol{font-size:12.5px;color:var(--mute);text-align:right}
+.pMeta{grid-column:1/4;font-size:12px;color:var(--mute);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);overflow:hidden;text-overflow:ellipsis}
 .fine{margin:12px 0 0;font-size:12.5px}
 @media (max-width:640px){
   .pulseHead{flex-direction:column}

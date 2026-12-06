@@ -441,17 +441,16 @@ function drawPulse() {
     const m = pulse.meta[st.symbol] || {};
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pRow'; b.setAttribute('role', 'listitem');
     if (S.venue === 'phoenix' && S.symbol === st.symbol) b.setAttribute('aria-current', 'true');
-    const fund = st.apr == null ? '' : `${signed(st.apr, st.apr && Math.abs(st.apr) >= 100 ? 0 : 1)}/yr ${fundingSide(st)}`;
+    const fund = st.apr == null ? '' : `${Math.abs(st.apr).toFixed(Math.abs(st.apr) >= 100 ? 0 : 1)}%/yr, ${fundingSide(st)}`;
     const icon = m.logo ? Object.assign(document.createElement('img'), { src: m.logo, alt: '', loading: 'lazy', width: 28, height: 28 }) : Object.assign(document.createElement('span'), { className: 'ph' });
     const sym = document.createElement('span'); sym.className = 'pSym'; sym.textContent = m.base || st.symbol;
     if (m.name) { const sm = document.createElement('small'); sm.textContent = m.name; sym.append(sm); }
-    const chg = document.createElement('span'); chg.className = 'pChg ' + (st.chg > 0 ? 'up' : st.chg < 0 ? 'dn' : '');
-    chg.textContent = `${pxAny(st.mark)}  ${signed(st.chg)}`;
-    const metaRow = document.createElement('span'); metaRow.className = 'pMeta';
-    const l = document.createElement('span'); l.textContent = `Vol ${compact(st.vol)} · OI ${compact(st.oiUsd)}`;
-    const r = document.createElement('span'); r.textContent = fund;
-    metaRow.append(l, r);
-    b.append(icon, sym, chg, metaRow);
+    const el = (cls, text) => Object.assign(document.createElement('span'), { className: cls, textContent: text });
+    const chg = el('pChg ' + (st.chg > 0 ? 'up' : st.chg < 0 ? 'dn' : ''), signed(st.chg));
+    const price = el('pPx', pxAny(st.mark));
+    const vol = el('pVol', 'Vol ' + compact(st.vol));
+    const foot = el('pMeta', `OI ${compact(st.oiUsd)}` + (fund ? ` · funding ${fund}` : ''));
+    b.append(icon, sym, chg, price, vol, foot);
     b.title = `Size a trade on ${m.base || st.symbol}`;
     b.addEventListener('click', () => sizeFromPulse(st.symbol));
     return b;
