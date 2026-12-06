@@ -13,3 +13,7 @@ services:
       - path: /*
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
+      # always revalidate, so a new deploy reaches visitors at once (unchanged files still answer 304)
+      - path: /*
+        name: Cache-Control
+        value: no-cache
