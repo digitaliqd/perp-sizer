@@ -418,7 +418,7 @@ $('repoLink').href = CONFIG.repoUrl;
 const pulse = { stats: new Map(), view: 'volume', stop: null, timer: null, started: false };
 const compact = (v) => (v == null || !isFinite(v) ? '—' : '$' + Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: v >= 1e6 ? 1 : 0 }).format(v));
 const pxAny = (v) => (v == null ? '—' : v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: 0 })
-  : v >= 1 ? v.toLocaleString('en-US', { maximumFractionDigits: 3 }) : Number(v.toPrecision(4)).toString());
+  : v >= 1 ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: v >= 100 ? 2 : 3 }) : Number(v.toPrecision(4)).toString());
 const signed = (v, d = 2) => (v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%');
 
 async function startPulse() {
