@@ -503,7 +503,7 @@ function drawTrending() {
     r.chg.className = 'pChg ' + (t.chg > 0 ? 'up' : t.chg < 0 ? 'dn' : ''); r.chg.textContent = signed(t.chg);
     r.price.textContent = pxAny(t.price);
     r.vol.textContent = 'Vol ' + compact(t.vol);
-    r.foot.textContent = `#${t.rank} trending` + (t.mcRank ? ` · #${t.mcRank} by mcap` : '') + ' · ' + (t.phoenix ? `on Phoenix${t.phoenixLev ? ' up to ' + t.phoenixLev + '×' : ''}` : 'size by hand');
+    r.foot.textContent = (t.mcRank ? `Mcap #${t.mcRank} · ` : '') + (t.phoenix ? `Phoenix, up to ${t.phoenixLev || '?'}×` : 'not on Phoenix');
     r.b.classList.toggle('onPhx', !!t.phoenix);
     r.b.toggleAttribute('aria-current', !!(t.phoenix && S.venue === 'phoenix' && S.symbol === t.phoenix) || (S.venue === 'other' && S.asset === t.symbol));
     return r.b;
