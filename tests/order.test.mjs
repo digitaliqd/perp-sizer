@@ -32,3 +32,16 @@ test('every orderKind sent is one Phoenix accepts; no target means no target tri
   assert.equal(r.greaterTrigger, undefined);
   for (const t of [r.lessTrigger, r.greaterTrigger].filter(Boolean)) assert.ok(ALLOWED.has(t.orderKind));
 });
+
+import { isNoTraderError, hasTraderAccount } from '../js/phoenix.js';
+
+test('recognises a wallet with no Phoenix trader account', () => {
+  const e = Object.assign(new Error('Phoenix 404: Source account not found: Trader 9N5U…s1B not found.'), { status: 404 });
+  assert.equal(isNoTraderError(e), true);
+  assert.equal(isNoTraderError(Object.assign(new Error('Phoenix 404: market not found'), { status: 404 })), false);
+  assert.equal(isNoTraderError(Object.assign(new Error('Phoenix 400: Trader not found'), { status: 400 })), false);
+  assert.equal(hasTraderAccount(null), false);
+  assert.equal(hasTraderAccount({}), false);
+  assert.equal(hasTraderAccount({ traders: [] }), false);
+  assert.equal(hasTraderAccount({ traders: [{ id: 1 }] }), true);
+});

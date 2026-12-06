@@ -1,5 +1,5 @@
 import { sizeTrade, leverageTable, growthLadder, pyramid } from './risk.js';
-import { listMarkets, markPrice, traderState, watchMarket } from './phoenix.js';
+import { listMarkets, markPrice, traderState, watchMarket, isNoTraderError, hasTraderAccount } from './phoenix.js';
 import { providers, connect, disconnect, usdcBalance, short } from './wallet.js';
 import { previewOrder, signAndSend } from './order.js';
 import { CONFIG } from './config.js';
@@ -301,7 +301,8 @@ async function connectWith(p) {
   try {
     wallet.pk = await connect(p); wallet.provider = p; $('walletModal').hidden = true; walletUi(); render();
     usdcBalance(S.rpcUrl, wallet.pk).then((v) => { wallet.usdc = v; walletUi(); }).catch((e) => { wallet.usdc = null; $('wmNote').textContent = 'Could not read the USDC balance: ' + e.message + '. Try another RPC under Connect wallet.'; walletUi(); });
-    traderState(wallet.pk).then((st) => { wallet.phoenix = st || false; render(); }).catch(() => { wallet.phoenix = false; render(); });
+    traderState(wallet.pk).then((st) => { wallet.phoenix = hasTraderAccount(st) ? st : false; render(); })
+      .catch((e) => { wallet.phoenix = e.status === 404 ? false : null; render(); });
   } catch (e) { $('wmNote').textContent = 'Connection cancelled or failed: ' + e.message; }
 }
 
@@ -328,7 +329,7 @@ function updateTicket(r) {
   if (!wallet.pk) { neutral('Connect a wallet'); return; }
   if (blockers) { bad('Fix the warnings first'); return; }
   if (wallet.usdc != null && r.margin > wallet.usdc && !(wallet.phoenix)) { bad('Not enough USDC'); }
-  else if (wallet.phoenix === false) { neutral('No Phoenix account yet'); $('tkNote').textContent = 'This wallet has no Phoenix trader account. Open one at phoenix.trade first (where your country allows it); then come back to place sized orders.'; }
+  else if (wallet.phoenix === false) { neutral('No Phoenix account yet'); $('tkNote').textContent = 'Phoenix has no trader account for this wallet yet. One is created the first time you deposit at phoenix.trade (where your country allows it). Sizing works without one; placing orders needs it.'; $('tkPreview').disabled = true; $('tkSend').disabled = true; return; }
   else ok(preview ? 'Checked by Phoenix' : 'Ready to check');
   $('tkPreview').disabled = false;
   $('tkSend').disabled = !preview || !preview.instructions.length;
@@ -342,7 +343,11 @@ async function doPreview() {
     $('tkNote').textContent = preview.liq != null
       ? `Phoenix built the order. Its liquidation estimate is ${px(preview.liq)}; this page estimated ${px(r.liq)}.`
       : 'Phoenix built the order but gave no liquidation estimate.';
-  } catch (e) { preview = null; $('tkNote').textContent = 'Phoenix could not build this order: ' + e.message; }
+  } catch (e) {
+    preview = null;
+    if (isNoTraderError(e)) { wallet.phoenix = false; render(); return; } // render() explains it
+    $('tkNote').textContent = 'Phoenix could not build this order: ' + e.message;
+  }
   render();
 }
 

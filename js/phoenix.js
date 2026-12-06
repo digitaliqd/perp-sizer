@@ -95,3 +95,12 @@ export function watchMarket(symbol, onTick) {
   open();
   return () => { stopped = true; try { ws && ws.close(); } catch {} };
 }
+
+// Phoenix answers 404 "Trader … not found" for a wallet that has never deposited there.
+export function isNoTraderError(e) { return !!e && e.status === 404 && /trader\b.*not found/i.test(e.message || ''); }
+// Treat an empty answer (null, {}, or only empty lists) as "no account".
+export function hasTraderAccount(st) {
+  if (!st || typeof st !== 'object') return false;
+  const vals = Object.values(st);
+  return vals.length > 0 && vals.some((v) => (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== ''));
+}
