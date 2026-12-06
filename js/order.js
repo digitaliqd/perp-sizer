@@ -15,9 +15,11 @@ export function orderRequest({ authority, market, trade, slippage = 0.005 }) {
   const trigger = (price, isStop) => ({
     side: exitSide,
     triggerPrice: price,
-    // a stop exits at market with slippage room; a target exits at its trigger price or better
+    // A stop exits as an IOC order: it fills right away at any price up to the slippage limit,
+    // and whatever cannot fill is cancelled. A target rests as a limit at its trigger price or better.
+    // Phoenix accepts only 'limit' or 'ioc' here.
     executionPrice: isStop ? (long ? price * (1 - slippage) : price * (1 + slippage)) : price,
-    orderKind: isStop ? 'market' : 'limit',
+    orderKind: isStop ? 'ioc' : 'limit',
   });
   const body = {
     authority,
