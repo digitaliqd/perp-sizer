@@ -3,6 +3,7 @@ import { listMarkets, markPrice, traderState, watchMarket, isNoTraderError, hasT
 import { providers, connect, disconnect, usdcBalance, short } from './wallet.js';
 import { previewOrder, signAndSend } from './order.js';
 import { watchPulse, rank, VIEWS, fundingSide } from './pulse.js';
+import { fetchTrending } from './trending.js';
 import { CONFIG } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,7 +26,7 @@ const pct = (v, d = 2) => (v == null || !isFinite(v) ? '—' : (v * 100).toFixed
 function pdec() { const e = num(S.entry) || 1; return e >= 100 ? 2 : e >= 10 ? 3 : e >= 1 ? 4 : e >= 0.01 ? 5 : 7; }
 const px = (v) => (v == null || !isFinite(v) ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: pdec(), maximumFractionDigits: pdec() }));
 const qtyf = (q) => (!isFinite(q) ? '—' : q >= 1000 ? Math.round(q).toLocaleString('en-US') : q >= 1 ? q.toFixed(3) : q.toPrecision(4));
-const baseName = () => (S.venue === 'phoenix' && market ? market.base : 'units');
+const baseName = () => (S.venue === 'phoenix' && market ? market.base : (S.asset || 'units'));
 const roundPx = (v) => +v.toFixed(pdec());
 
 // ---------- inputs -> engine ----------
@@ -269,6 +270,7 @@ async function selectMarket(symbol, resetLevels) {
 function applyPrice(p, resetLevels) {
   if (resetLevels) {
     // a new market: start with a 3% stop and a 2R target so the page is never blank
+    S.entry = p; // set first: price decimals follow the new price, not the last market's
     S.entry = roundPx(p);
     S.stop = roundPx(S.side === 'long' ? p * 0.97 : p * 1.03);
     S.tp = roundPx(S.side === 'long' ? p * 1.06 : p * 0.94);
@@ -401,7 +403,7 @@ function flipSide(side) {
   preview = null; fill(); render();
 }
 $('venuePhoenix').addEventListener('click', () => { S.venue = 'phoenix'; fill(); render(); if (!markets.length) loadMarkets(); });
-$('venueOther').addEventListener('click', () => { S.venue = 'other'; S.follow = false; fill(); render(); });
+$('venueOther').addEventListener('click', () => { S.venue = 'other'; S.follow = false; S.asset = ''; fill(); render(); });
 document.querySelectorAll('[data-risk]').forEach((b) => b.addEventListener('click', () => { S.risk = Number(b.dataset.risk); fill(); render(); }));
 $('useWallet').addEventListener('click', () => { if (wallet.usdc > 0) { S.bal = +wallet.usdc.toFixed(2); fill(); render(); } });
 $('walletBtn').addEventListener('click', openWallets);
@@ -436,24 +438,35 @@ function schedulePulse() { if (!pulse.timer) pulse.timer = setTimeout(() => { pu
 // Rows are kept per symbol and updated in place, so a live update never swaps out the row
 // under the pointer (that would swallow a tap).
 const pulseRows = new Map();
-function pulseRow(symbol) {
-  let r = pulseRows.get(symbol);
+function cardRow(key, { logo, base, name, title }) {
+  let r = pulseRows.get(key);
   if (r) return r;
-  const m = pulse.meta[symbol] || {};
   const el = (cls) => Object.assign(document.createElement('span'), { className: cls });
   const b = document.createElement('button'); b.type = 'button'; b.className = 'pRow'; b.setAttribute('role', 'listitem');
-  b.dataset.symbol = symbol; b.title = `Size a trade on ${m.base || symbol}`;
-  const icon = m.logo ? Object.assign(document.createElement('img'), { src: m.logo, alt: '', loading: 'lazy', width: 28, height: 28 }) : el('ph');
-  const sym = el('pSym'); sym.textContent = m.base || symbol;
-  if (m.name) { const sm = document.createElement('small'); sm.textContent = m.name; sym.append(sm); }
+  b.dataset.key = key; b.title = title;
+  const icon = logo ? Object.assign(document.createElement('img'), { src: logo, alt: '', loading: 'lazy', width: 28, height: 28, referrerPolicy: 'no-referrer' }) : el('ph');
+  const sym = el('pSym'); sym.textContent = base;
+  if (name) { const sm = document.createElement('small'); sm.textContent = name; sym.append(sm); }
   r = { b, chg: el('pChg'), price: el('pPx'), vol: el('pVol'), foot: el('pMeta') };
   b.append(icon, sym, r.chg, r.price, r.vol, r.foot);
-  pulseRows.set(symbol, r);
+  pulseRows.set(key, r);
   return r;
 }
+function pulseRow(symbol) {
+  const m = pulse.meta[symbol] || {};
+  const r = cardRow('px:' + symbol, { logo: m.logo, base: m.base || symbol, name: m.name, title: `Size a trade on ${m.base || symbol}` });
+  r.b.dataset.symbol = symbol;
+  return r;
+}
+function setRows(want) {
+  const box = $('pulseList'); const cur = [...box.children];
+  if (cur.length !== want.length || cur.some((n, i) => n !== want[i])) box.replaceChildren(...want);
+}
 function drawPulse() {
-  const box = $('pulseList'); const rows = rank(pulse.stats.values(), pulse.view, 6);
   $('pulseHint').textContent = VIEWS[pulse.view].hint;
+  $('cgCredit').hidden = pulse.view !== 'trending';
+  if (pulse.view === 'trending') return drawTrending();
+  const box = $('pulseList'); const rows = rank(pulse.stats.values(), pulse.view, 6);
   if (!rows.length) { box.innerHTML = '<p class="opt">Waiting for live data…</p>'; return; }
   const want = rows.map((st) => {
     const r = pulseRow(st.symbol);
@@ -466,9 +479,47 @@ function drawPulse() {
     if (r.b.hasAttribute('aria-current')) r.b.setAttribute('aria-current', 'true');
     return r.b;
   });
-  // only touch the list when the set or order of rows changed
-  const cur = [...box.children];
-  if (cur.length !== want.length || cur.some((n, i) => n !== want[i])) box.replaceChildren(...want);
+  setRows(want); // only touches the list when the set or order of rows changed
+}
+
+// ---------- trending (CoinGecko) ----------
+const trend = { rows: null, at: 0, err: null, loading: false, timer: null };
+async function loadTrending(force) {
+  if (trend.loading || (!force && trend.rows && Date.now() - trend.at < 5 * 60e3)) return;
+  trend.loading = true;
+  const byGecko = {};
+  for (const m of Object.values(pulse.meta || {})) if (m.geckoId && m.assetClass === 'crypto') byGecko[m.geckoId] = m;
+  try { trend.rows = await fetchTrending(byGecko); trend.at = Date.now(); trend.err = null; }
+  catch (e) { trend.err = e.message; }
+  trend.loading = false;
+  if (pulse.view === 'trending') drawPulse();
+}
+function drawTrending() {
+  const box = $('pulseList');
+  if (!trend.rows) { box.innerHTML = '<p class="opt">' + (trend.err ? 'Could not load trending coins: ' + trend.err.replace(/[<>&]/g, '') + '.' : 'Loading trending coins from CoinGecko…') + '</p>'; return; }
+  const want = trend.rows.slice(0, 9).map((t) => {
+    const r = cardRow(t.key, { logo: t.logo, base: t.symbol, name: t.name, title: t.phoenix ? `Size a trade on ${t.symbol} (Phoenix)` : `Size ${t.symbol} with CoinGecko's price` });
+    r.b.dataset.trend = t.id;
+    r.chg.className = 'pChg ' + (t.chg > 0 ? 'up' : t.chg < 0 ? 'dn' : ''); r.chg.textContent = signed(t.chg);
+    r.price.textContent = pxAny(t.price);
+    r.vol.textContent = 'Vol ' + compact(t.vol);
+    r.foot.textContent = `#${t.rank} trending` + (t.mcRank ? ` · #${t.mcRank} by mcap` : '') + ' · ' + (t.phoenix ? `on Phoenix${t.phoenixLev ? ' up to ' + t.phoenixLev + '×' : ''}` : 'size by hand');
+    r.b.classList.toggle('onPhx', !!t.phoenix);
+    r.b.toggleAttribute('aria-current', !!(t.phoenix && S.venue === 'phoenix' && S.symbol === t.phoenix) || (S.venue === 'other' && S.asset === t.symbol));
+    return r.b;
+  });
+  setRows(want);
+  const el = $('pulseState'); el.textContent = 'CoinGecko · ' + new Date(trend.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); el.classList.add('on');
+}
+function sizeTrending(id) {
+  const t = trend.rows && trend.rows.find((x) => x.id === id); if (!t) return;
+  if (t.phoenix) return sizeFromPulse(t.phoenix);
+  // not on Phoenix: size it in "Other exchange" mode from CoinGecko's price; the user sets their venue's fee and margin
+  S.venue = 'other'; S.follow = false; S.asset = t.symbol; preview = null;
+  applyPrice(t.price, true);
+  $('marketNote').textContent = '';
+  drawPulse();
+  const f = $('form'); if (f && window.matchMedia('(max-width: 900px)').matches) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 async function sizeFromPulse(symbol) {
   const wasOther = S.venue !== 'phoenix';
@@ -478,10 +529,13 @@ async function sizeFromPulse(symbol) {
   drawPulse();
   const f = $('form'); if (f && window.matchMedia('(max-width: 900px)').matches) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-$('pulseList').addEventListener('click', (e) => { const b = e.target.closest('.pRow'); if (b) sizeFromPulse(b.dataset.symbol); });
+$('pulseList').addEventListener('click', (e) => { const b = e.target.closest('.pRow'); if (!b) return; if (b.dataset.trend) sizeTrending(b.dataset.trend); else if (b.dataset.symbol) sizeFromPulse(b.dataset.symbol); });
 document.querySelectorAll('#pulse [data-view]').forEach((b) => b.addEventListener('click', () => {
   pulse.view = b.dataset.view;
   document.querySelectorAll('#pulse [data-view]').forEach((x) => x.setAttribute('aria-selected', x === b));
+  clearInterval(trend.timer); trend.timer = null;
+  if (pulse.view === 'trending') { loadTrending(); trend.timer = setInterval(() => loadTrending(true), 5 * 60e3); }
+  else { const el = $('pulseState'); el.textContent = pulse.stop ? 'live' : el.textContent; }
   drawPulse();
 }));
 

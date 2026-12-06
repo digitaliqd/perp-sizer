@@ -30,15 +30,17 @@
       <div>
         <h2 id="pulseH">Market pulse <span class="live" id="pulseState">connecting</span></h2>
         <p class="opt" id="pulseHint">Highest 24h volume on Phoenix.</p>
+        <p class="opt credit" id="cgCredit" hidden>Data by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a></p>
       </div>
       <div class="seg sm" role="tablist" aria-label="Rank markets by">
         <button type="button" role="tab" data-view="volume" aria-selected="true">Top volume</button>
         <button type="button" role="tab" data-view="movers" aria-selected="false">Movers</button>
         <button type="button" role="tab" data-view="funding" aria-selected="false">Crowded</button>
+        <button type="button" role="tab" data-view="trending" aria-selected="false">Trending</button>
       </div>
     </div>
     <div class="pulseList" id="pulseList" role="list"><p class="opt">Loading live Phoenix markets…</p></div>
-    <p class="opt fine">Live from Phoenix's public feed, crypto markets only. Tap a market to size a trade on it. A list of what is moving is not a reason to trade it: data, not advice.</p>
+    <p class="opt fine">Phoenix tabs are live from Phoenix's public feed (crypto markets only); Trending is from CoinGecko. Tap a market to size a trade on it. A list of what is moving is not a reason to trade it: data, not advice.</p>
   </section>
 
   <div class="stick" id="stick" aria-hidden="true"><span id="stPos">—</span><span class="lq" id="stLiq">—</span></div>

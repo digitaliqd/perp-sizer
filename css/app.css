@@ -132,7 +132,7 @@ td.st-ok{color:var(--ok);font-family:Geist,sans-serif}
 .pulseHead p{margin:0}
 .live{font-size:12px;font-weight:400;color:var(--mute);vertical-align:middle;margin-left:6px}
 .live.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:1px}
-.seg.sm{grid-template-columns:repeat(3,auto)}
+.seg.sm{grid-template-columns:repeat(4,auto)}
 .seg.sm button{min-height:38px;padding:0 14px;font-size:14px}
 .seg button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 .pulseList{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
@@ -152,10 +152,12 @@ td.st-ok{color:var(--ok);font-family:Geist,sans-serif}
 .fine{margin:12px 0 0;font-size:12.5px}
 @media (max-width:640px){
   .pulseHead{flex-direction:column}
-  .seg.sm{width:100%;grid-template-columns:repeat(3,1fr)}
+  .seg.sm{width:100%;grid-template-columns:repeat(4,1fr)}
   .seg.sm button{padding:0 6px;font-size:13px}
   /* phone: a swipeable strip, so the calculator stays near the top */
   .pulseList{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -20px;padding:0 20px 4px;scrollbar-width:none}
   .pulseList::-webkit-scrollbar{display:none}
   .pRow{flex:0 0 76%;scroll-snap-align:start;scroll-margin-left:20px}
 }
+
+.credit{margin-top:2px!important}.credit a{color:var(--ink)}

@@ -45,6 +45,7 @@ export function normaliseMarket(m) {
     kind: m.commodityMetadata ? 'commodity' : (m.metadata && (m.metadata.assetClass || m.metadata.category)) || null,
     assetClass: (m.metadata && m.metadata.assetClass) || null, // 'crypto' | 'equities' | 'commodities' | null (forex)
     name: (m.metadata && m.metadata.name) || null,
+    geckoId: (m.metadata && m.metadata.coinGeckoId) || null,
     logo: (m.metadata && typeof m.metadata.logoUri === 'string' && m.metadata.logoUri.startsWith('https://')) ? m.metadata.logoUri : null,
     lotsPerUnit,
     raw: m,
