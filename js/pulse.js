@@ -23,7 +23,7 @@ export function statFromMessage(d, fundingHours = 1) {
 }
 
 export const VIEWS = {
-  volume: { label: 'Top volume', hint: 'Highest 24h volume on Phoenix.' },
+  volume: { label: 'Volume', hint: 'Highest 24h volume on Phoenix.' },
   movers: { label: 'Movers', hint: '24h price change, markets with at least $100K volume.' },
   funding: { label: 'Crowded', hint: 'Most extreme funding: one side is paying heavily to hold.' },
   trending: { label: 'Trending', hint: 'Most-searched coins on CoinGecko in the last 24h. Coins listed on Phoenix size with live Phoenix data.' },
