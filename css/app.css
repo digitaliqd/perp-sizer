@@ -154,5 +154,8 @@ td.st-ok{color:var(--ok);font-family:Geist,sans-serif}
   .pulseHead{flex-direction:column}
   .seg.sm{width:100%;grid-template-columns:repeat(3,1fr)}
   .seg.sm button{padding:0 6px;font-size:13px}
-  .pulseList{grid-template-columns:1fr}
+  /* phone: a swipeable strip, so the calculator stays near the top */
+  .pulseList{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -20px;padding:0 20px 4px;scrollbar-width:none}
+  .pulseList::-webkit-scrollbar{display:none}
+  .pRow{flex:0 0 76%;scroll-snap-align:start;scroll-margin-left:20px}
 }
