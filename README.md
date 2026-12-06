@@ -2,7 +2,7 @@
 
 **Size every perp trade from your risk, not your leverage.**
 
-**Live:** [perp-sizer.onrender.com](https://perp-sizer.onrender.com)
+**Live:** [perp-sizer.onrender.com](https://perp-sizer.onrender.com) · [![tests](https://github.com/digitaliqd/perp-sizer/actions/workflows/test.yml/badge.svg)](https://github.com/digitaliqd/perp-sizer/actions/workflows/test.yml)
 
 ![Perp Sizer: a price ruler with liquidation, stop, entry and target](og.png)
 
