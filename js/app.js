@@ -387,8 +387,7 @@ for (const k of ['bal', 'risk', 'entry', 'stop', 'tp', 'fee', 'mmr', 'buf', 'max
   $(k).addEventListener('input', (e) => { S[k] = e.target.value; if (k === 'entry') { S.follow = false; $('follow').checked = false; } preview = null; render(); });
 }
 $('lev').addEventListener('input', (e) => { S.lev = +e.target.value; $('levn').value = S.lev; preview = null; render(); });
-// typed leverage may be fractional (e.g. 5.63x after adding margin on an exchange); the slider moves in whole steps
-$('levn').addEventListener('input', (e) => { S.lev = Math.max(1, Math.round((num(e.target.value) || 1) * 100) / 100); $('lev').value = S.lev; preview = null; render(); });
+$('levn').addEventListener('input', (e) => { S.lev = Math.max(1, Math.round(num(e.target.value) || 1)); $('lev').value = S.lev; preview = null; render(); });
 $('feeRisk').addEventListener('change', (e) => { S.feeRisk = e.target.checked; render(); });
 $('follow').addEventListener('change', (e) => { S.follow = e.target.checked; save(); if (S.follow && market) markPrice(market.symbol).then((p) => p && applyPrice(p, false)).catch(() => {}); });
 $('market').addEventListener('change', (e) => selectMarket(e.target.value, true));
