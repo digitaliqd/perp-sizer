@@ -68,7 +68,7 @@ js/order.js       order request, sign and send
 js/pulse.js       Market pulse: live Phoenix stats over one WebSocket, ranked three ways
 js/trending.js    CoinGecko trending coins, matched to Phoenix markets
 js/app.js         UI
-tests/            node:test suite: risk engine, orders, pulse, trending (25 tests)
+tests/            node:test suite: risk engine, orders, pulse, trending (24 tests)
 og.png            social preview image
 ```
 
