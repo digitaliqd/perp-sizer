@@ -34,17 +34,18 @@ export function tierFor(tiers, baseSize) {
  * Isolated: collateral per unit c = E / userLev (minus the entry fee on Phoenix).
  * Cross: c = (balance - entry fee) / qty, the whole balance per unit of size.
  * Then solve  c + (P - E) = k P  (long)  or  c - (P - E) = k P  (short),
- * where k is maintenance as a share of notional: f / L on Phoenix, the flat rate m elsewhere.
+ * where k is maintenance as a share of notional: f / L on Phoenix; elsewhere the flat rate m plus
+ * the closing fee, since most venues (Bitunix, Binance-style) reserve the fee to close at liquidation.
+ * Checked against a live Bitunix BTC short (isolated, extra margin added): 55,822.7 vs 55,824.8.
  */
-export function liquidationPrice({ model, long, entry, userLev, tierLev, mFactor, mRate, feeOnCollateral = 0, cross = false, balance = 0, qty = 0 }) {
-  const k = model === 'phoenix' ? mFactor / tierLev : mRate;
+export function liquidationPrice({ model, long, entry, userLev, tierLev, mFactor, mRate, feeOnCollateral = 0, closeFee = 0, cross = false, balance = 0, qty = 0 }) {
+  const k = model === 'phoenix' ? mFactor / tierLev : mRate + closeFee;
   let c;
   if (cross) {
     if (!(qty > 0)) return null;
     c = (balance - feeOnCollateral * entry * qty) / qty;
   } else {
     c = entry / userLev - (model === 'phoenix' ? feeOnCollateral * entry : 0);
-    if (model !== 'phoenix') return long ? entry * (1 - 1 / userLev + mRate) : entry * (1 + 1 / userLev - mRate);
   }
   const P = long ? (entry - c) / (1 - k) : (entry + c) / (1 + k);
   return Math.max(0, P);
@@ -75,7 +76,7 @@ export function sizeTrade(i) {
   const liq = liquidationPrice({
     model: i.model, long, entry: E, userLev: lev, tierLev: tier ? tier.maxLeverage : lev,
     mFactor: i.mFactor ?? 0.5, mRate: i.mRate ?? 0.005,
-    feeOnCollateral: cross || i.model === 'phoenix' ? f : 0, cross, balance: i.balance, qty,
+    feeOnCollateral: cross || i.model === 'phoenix' ? f : 0, closeFee: i.model === 'phoenix' ? 0 : f, cross, balance: i.balance, qty,
   });
   const liqDist = long ? (E - liq) / E : (liq - E) / E;
   const fees = f * qty * (E + S);
@@ -89,7 +90,7 @@ export function sizeTrade(i) {
   if (cross) safeLev = liqDistOk(liq, E, long, d, Math.max(1, i.buffer || 1)) ? Math.floor(venueMax || 1) : 0;
   else for (let L = Math.floor(venueMax || 1); L >= 1; L--) {
     const lq = liquidationPrice({ model: i.model, long, entry: E, userLev: L, tierLev: tier ? tier.maxLeverage : L,
-      mFactor: i.mFactor ?? 0.5, mRate: i.mRate ?? 0.005, feeOnCollateral: i.model === 'phoenix' ? f : 0 });
+      mFactor: i.mFactor ?? 0.5, mRate: i.mRate ?? 0.005, feeOnCollateral: i.model === 'phoenix' ? f : 0, closeFee: i.model === 'phoenix' ? 0 : f });
     const ld = long ? (E - lq) / E : (lq - E) / E;
     if (ld >= buffer * d) { safeLev = L; break; }
   }

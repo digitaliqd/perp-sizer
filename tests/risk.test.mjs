@@ -15,16 +15,24 @@ test('loss at the stop equals the risk budget, fees included', () => {
   close(r.margin, r.notional / 5);
 });
 
-test('generic liquidation matches the standard isolated formula', () => {
+test('generic isolated liquidation reserves maintenance plus the closing fee', () => {
+  // margin + PnL = (m + fee) x notional at the liquidation price
+  const k = 0.005 + 0.0005;
   const r = sizeTrade(generic);
-  close(r.liq, 56.64 * (1 - 1 / 5 + 0.005));
+  close(r.liq, 56.64 * (1 - 1 / 5) / (1 - k));
   const s = sizeTrade({ ...generic, long: false, stop: 58, target: 52 });
-  close(s.liq, 56.64 * (1 + 1 / 5 - 0.005));
+  close(s.liq, 56.64 * (1 + 1 / 5) / (1 + k));
+});
+
+test('matches a live Bitunix BTC short (isolated, margin added: 979.8 USDT size, 174.12 margin)', () => {
+  // Bitunix showed liquidation 55,824.8 for entry 47,570; maintenance 0.3%, taker fee 0.06%
+  const P = liquidationPrice({ model: 'generic', long: false, entry: 47570, userLev: 979.8 / 174.1197, mRate: 0.003, closeFee: 0.0006 });
+  assert.ok(Math.abs(P - 55824.8) / 55824.8 < 0.0002, `got ${P}`);
 });
 
 test('safe leverage keeps liquidation at least buffer x stop away', () => {
   const r = sizeTrade(generic);
-  assert.equal(r.safeLev, Math.floor(1 / (2 * r.stopDist + 0.005)));
+  assert.ok(r.safeLev >= 1);
   const at = sizeTrade({ ...generic, leverage: r.safeLev });
   assert.ok(at.liqDist >= 2 * at.stopDist);
   const over = sizeTrade({ ...generic, leverage: r.safeLev + 1 });
